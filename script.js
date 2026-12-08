@@ -322,35 +322,116 @@
   })();
 
   // A painting card, bent slightly like a sheet of paper curving toward you
+  // A stretched canvas: a thin box (front, back, four edges), bent slightly like the room
   function cardGeometry(aspect) {
     const w = aspect, h = 1, bend = 2.4;
-    const g = new THREE.PlaneGeometry(w, h, 32, 1);
+    const g = new THREE.BoxGeometry(w, h, 0.045, 32, 1, 1);
     const pos = g.attributes.position;
     for (let v = 0; v < pos.count; v++) {
       const x = pos.getX(v), a = x / bend;
       pos.setX(v, Math.sin(a) * bend);
-      pos.setZ(v, bend * (1 - Math.cos(a)));
+      pos.setZ(v, pos.getZ(v) + bend * (1 - Math.cos(a)));
     }
     g.computeVertexNormals();
     return g;
   }
 
+  // The back of a standard stretched canvas: linen, a wooden stretcher frame, staples,
+  // and the painting's number and title pencilled on
+  function canvasBack(i, aspect) {
+    const W = 512, H = Math.round(512 / aspect);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    let seed = i * 9301 + 49297;
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+
+    // Linen with a faint weave
+    g.fillStyle = "#d9ccb0";
+    g.fillRect(0, 0, W, H);
+    for (let y = 0; y < H; y += 2) { g.fillStyle = `rgba(90,70,40,${0.03 + rnd() * 0.05})`; g.fillRect(0, y, W, 1); }
+    for (let x = 0; x < W; x += 2) { g.fillStyle = `rgba(255,250,235,${0.03 + rnd() * 0.05})`; g.fillRect(x, 0, 1, H); }
+
+    // Fabric folded over the edge, then the wooden bars inside it
+    const fold = W * 0.035, bar = W * 0.085;
+    g.fillStyle = "rgba(120,100,70,0.18)";
+    g.fillRect(0, 0, W, fold); g.fillRect(0, H - fold, W, fold); g.fillRect(0, 0, fold, H); g.fillRect(W - fold, 0, fold, H);
+    const wood = (x, y, w, h, along) => {
+      g.fillStyle = "#c9a06c";
+      g.fillRect(x, y, w, h);
+      for (let k = 0; k < 18; k++) {
+        g.strokeStyle = `rgba(110,70,30,${0.1 + rnd() * 0.18})`;
+        g.lineWidth = 0.6 + rnd();
+        g.beginPath();
+        if (along === "x") { const yy = y + rnd() * h; g.moveTo(x, yy); g.bezierCurveTo(x + w * 0.3, yy + rnd() * 4 - 2, x + w * 0.7, yy + rnd() * 4 - 2, x + w, yy); }
+        else { const xx = x + rnd() * w; g.moveTo(xx, y); g.bezierCurveTo(xx + rnd() * 4 - 2, y + h * 0.3, xx + rnd() * 4 - 2, y + h * 0.7, xx, y + h); }
+        g.stroke();
+      }
+    };
+    wood(fold, fold, W - 2 * fold, bar, "x");
+    wood(fold, H - fold - bar, W - 2 * fold, bar, "x");
+    wood(fold, fold, bar, H - 2 * fold, "y");
+    wood(W - fold - bar, fold, bar, H - 2 * fold, "y");
+    // Mitred corners and the bars' shadow on the linen
+    g.strokeStyle = "rgba(90,55,20,0.45)"; g.lineWidth = 1.5;
+    [[fold, fold, 1, 1], [W - fold, fold, -1, 1], [fold, H - fold, 1, -1], [W - fold, H - fold, -1, -1]].forEach(([x, y, sx, sy]) => {
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + sx * bar, y + sy * bar); g.stroke();
+    });
+    const inner = fold + bar;
+    const shade = g.createLinearGradient(0, inner, 0, inner + 18);
+    shade.addColorStop(0, "rgba(60,40,15,0.28)"); shade.addColorStop(1, "rgba(60,40,15,0)");
+    g.fillStyle = shade; g.fillRect(inner, inner, W - 2 * inner, 18);
+
+    // Staples along the folded fabric
+    g.fillStyle = "#8d8d8d";
+    for (let x = fold + 30; x < W - fold - 20; x += 46) { g.fillRect(x, fold + bar * 0.35, 14, 3); g.fillRect(x, H - fold - bar * 0.65, 14, 3); }
+    for (let y = fold + 30; y < H - fold - 20; y += 46) { g.fillRect(fold + bar * 0.35, y, 3, 14); g.fillRect(W - fold - bar * 0.65, y, 3, 14); }
+
+    // Pencilled note
+    g.save();
+    g.translate(W / 2, H * 0.62);
+    g.rotate(-0.04);
+    g.fillStyle = "rgba(55,55,60,0.6)";
+    g.textAlign = "center";
+    g.font = "600 22px Saira, sans-serif";
+    g.fillText(`No. ${pad(i + 1)}`, 0, 0);
+    g.font = "500 26px Saira, sans-serif";
+    g.fillText(PAINTINGS[i].title.toUpperCase(), 0, 32);
+    g.restore();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return tex;
+  }
+
   const loaderTex = new THREE.TextureLoader();
+  const edge = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0 });
   const cards = PAINTINGS.map((p, i) => {
     const aspect = p.w && p.h ? p.w / p.h : 0.8;
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0 });
-    const mesh = new THREE.Mesh(cardGeometry(aspect), mat);
-    mesh.userData = { i, aspect, scale: 1, hover: 0, seed: Math.random() * 100 };
+    // Box faces: right, left, top, bottom, front (the painting), back
+    const front = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
+    const back = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, map: canvasBack(i, aspect) });
+    const mats = [edge(0xd6ccb6), edge(0xd6ccb6), edge(0xece4d3), edge(0xc9bea6), front, back];
+    const mesh = new THREE.Mesh(cardGeometry(aspect), mats);
+    mesh.userData = { i, aspect, scale: 1, hover: 0, seed: Math.random() * 100, front, back, fade: 0,
+      spin: 0, spinVel: 0, idle: 0, base: new THREE.Quaternion() };
     loaderTex.load(thumb(p), (tex) => {
       tex.encoding = THREE.sRGBEncoding;
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      mat.map = tex;
-      mat.needsUpdate = true;
+      front.map = tex;
+      front.needsUpdate = true;
       loaded++;
     }, undefined, () => loaded++);
     scene.add(mesh);
     return mesh;
   });
+
+  // Redraw the pencilled notes once the font has loaded
+  document.fonts?.ready.then(() => cards.forEach((c) => {
+    c.userData.back.map = canvasBack(c.userData.i, c.userData.aspect);
+    c.userData.back.needsUpdate = true;
+  }));
 
   // Swap in the full-size image for whichever painting is in the centre
   const fullTex = {};
@@ -360,8 +441,8 @@
     loaderTex.load(PAINTINGS[i].file, (tex) => {
       tex.encoding = THREE.sRGBEncoding;
       tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      cards[i].material.map = tex;
-      cards[i].material.needsUpdate = true;
+      cards[i].userData.front.map = tex;
+      cards[i].userData.front.needsUpdate = true;
     });
   }
 
@@ -427,14 +508,16 @@
     $("cl-img").src = thumb(p);
     $("cl-num").textContent = `${pad(i + 1)} / ${pad(N)}`;
     $("cl-title").textContent = p.title;
-    $("cl-action").textContent = i === centre ? "Click to view full size" : "Click to bring forward";
+    $("cl-action").textContent = i === centre ? "Click to view · Drag to spin" : "Click to bring forward · Drag to spin";
     labelBody.classList.remove("is-swap");
     labelBody.offsetWidth; // restart the slide-in
     labelBody.classList.add("is-swap");
   }
 
+  // Dragging a painting spins it; dragging empty space turns the whole ring
   canvas.addEventListener("pointerdown", (e) => {
-    drag = { x: e.clientX, y: e.clientY, lastX: e.clientX, moved: 0 };
+    ptr.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
+    drag = { x: e.clientX, y: e.clientY, lastX: e.clientX, moved: 0, card: pick() };
     canvas.setPointerCapture(e.pointerId);
   });
 
@@ -449,8 +532,15 @@
       drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
       if (drag.moved > 5) {
         canvas.classList.add("is-dragging");
-        spinVel = dx * 0.006;
-        spin += spinVel;
+        if (drag.card >= 0) {
+          const d = cards[drag.card].userData;
+          d.spinVel = dx * 0.014;
+          d.spin += d.spinVel;
+          d.idle = 0;
+        } else {
+          spinVel = dx * 0.006;
+          spin += spinVel;
+        }
       }
     }
   });
@@ -501,12 +591,14 @@
 
   /* ---------- Render loop ---------- */
 
+  let baseFov = 60;
   function resize() {
     const w = innerWidth, h = innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // Narrow screens pull the camera back a little so the ring still fits
-    camera.fov = w < h ? 74 : 60;
+    baseFov = w < h ? 74 : 60;
+    camera.fov = baseFov;
     ringRX = w < h ? 2.5 : 4.4;
     ringRZ = w < h ? 1.7 : 2.3;
     camera.updateProjectionMatrix();
@@ -529,9 +621,16 @@
       if (!reducedMotion && hovered < 0 && Math.abs(spinVel) < 0.0005) spin += dt * 0.06;
     }
 
-    // Camera leans gently toward the pointer
+    // Camera leans gently toward the pointer; spinning the room widens the lens and tilts it
     camera.rotation.y += (-mx * 0.09 - camera.rotation.y) * ease(dt, 3);
     camera.rotation.x += (-my * 0.06 - camera.rotation.x) * ease(dt, 3);
+    if (!reducedMotion) {
+      const whoosh = Math.min(Math.abs(spinVel) * 900, 12);
+      camera.fov += (baseFov + whoosh - camera.fov) * ease(dt, 6);
+      camera.rotation.z += (Math.max(-0.05, Math.min(0.05, -spinVel * 3)) - camera.rotation.z) * ease(dt, 5);
+      camera.updateProjectionMatrix();
+    }
+    warpCursor(dt);
 
     hovered = drag && drag.moved > 5 ? -1 : coarse ? -1 : pick();
     const highlight = hoverFromList >= 0 ? hoverFromList : hovered;
@@ -555,19 +654,65 @@
       const s = target(c);
       d.hover += ((d.i === highlight ? 1 : 0) - d.hover) * ease(dt, 8);
       c.position.lerp(tmp.position, k);
-      c.quaternion.slerp(tmp.quaternion, k);
+      d.base.slerp(tmp.quaternion, k);
+
+      // Its own spin: momentum, then after a pause it turns back to face you
+      const held = drag && drag.card === d.i && drag.moved > 5;
+      if (!held) {
+        d.spin += d.spinVel;
+        d.spinVel *= Math.pow(0.12, dt);
+        if (Math.abs(d.spinVel) < 0.002) {
+          d.idle += dt;
+          if (d.idle > 2.2) d.spin += (Math.round(d.spin / (Math.PI * 2)) * Math.PI * 2 - d.spin) * ease(dt, 2.5);
+        } else d.idle = 0;
+      }
+      c.quaternion.copy(d.base).multiply(spinQ.setFromAxisAngle(Y_AXIS, d.spin));
       const scale = s * (1 + d.hover * 0.08);
       d.scale += (scale - d.scale) * k;
       c.scale.setScalar(d.scale);
-      if (c.material.map) c.material.opacity += (1 - c.material.opacity) * ease(dt, 3);
+      if (d.front.map && d.fade < 1) {
+        d.fade = Math.min(1, d.fade + dt * 1.5);
+        c.material.forEach((m) => {
+          m.opacity = d.fade;
+          if (d.fade === 1) { m.transparent = false; m.needsUpdate = true; }
+        });
+      }
     });
 
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
 
+  const spinQ = new THREE.Quaternion(), Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+  // Custom cursor: a ring that lags behind and stretches in the direction you move
+  const cur = $("cursor");
+  let rx = -999, ry = -999, px = -999, py = -999, stretch = 0, angle = 0;
+  canvas.addEventListener("pointerenter", () => cur.classList.add("is-on"));
+  canvas.addEventListener("pointerleave", () => cur.classList.remove("is-on"));
+  function warpCursor(dt) {
+    if (coarse) return;
+    if (rx < -900) { rx = cx; ry = cy; px = cx; py = cy; }
+    const vx = cx - px, vy = cy - py;
+    px = cx; py = cy;
+    const speed = Math.hypot(vx, vy) / Math.max(dt, 0.008) / 1000;
+    if (speed > 0.05) angle = Math.atan2(vy, vx);
+    stretch += (Math.min(speed * 0.35, 0.75) - stretch) * ease(dt, 10);
+    rx += (cx - rx) * ease(dt, 18);
+    ry += (cy - ry) * ease(dt, 18);
+    cur.style.setProperty("--x", `${rx}px`);
+    cur.style.setProperty("--y", `${ry}px`);
+    cur.style.setProperty("--dx", `${cx}px`);
+    cur.style.setProperty("--dy", `${cy}px`);
+    cur.style.setProperty("--a", `${angle}rad`);
+    cur.style.setProperty("--sx", (1 + stretch).toFixed(3));
+    cur.style.setProperty("--sy", (1 - stretch * 0.45).toFixed(3));
+    cur.classList.toggle("is-hover", hovered >= 0);
+    cur.classList.toggle("is-drag", !!(drag && drag.moved > 5));
+  }
+
   // Start every card at the centre so they spread out when the page opens
-  cards.forEach((c) => { c.position.set(0, 0, -6); c.scale.setScalar(0.01); c.userData.scale = 0.01; });
+  cards.forEach((c) => { c.position.set(0, 0, -6); c.scale.setScalar(0.01); c.userData.scale = 0.01; c.userData.base.copy(c.quaternion); });
   select(0);
   requestAnimationFrame(frame);
 })();
