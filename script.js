@@ -6,6 +6,7 @@
   const thumb = (p) => p.thumb || p.file;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const coarse = matchMedia("(pointer: coarse)").matches;
+  const phone = matchMedia("(max-width: 800px)");
 
   let centre = 0; // the painting in the middle of the room
 
@@ -203,7 +204,10 @@
     const b = document.createElement("button");
     b.type = "button";
     b.className = "work-btn";
-    b.textContent = p.title;
+    // Text on desktop; a thumbnail strip on phones
+    b.innerHTML = `<img class="wl-thumb" alt="" loading="lazy"><span class="wl-text"></span>`;
+    b.querySelector("img").src = thumb(p);
+    b.querySelector(".wl-text").textContent = p.title;
     b.addEventListener("click", () => select(i));
     b.addEventListener("pointerenter", () => (hoverFromList = i));
     b.addEventListener("pointerleave", () => (hoverFromList = -1));
@@ -215,6 +219,7 @@
   function updateHud() {
     $("now-title").textContent = PAINTINGS[centre].title;
     $("now-num").textContent = `${pad(centre + 1)} / ${pad(N)}`;
+    if (phone.matches) listBtns[centre].scrollIntoView({ inline: "center", block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
     listBtns.forEach((b, i) => {
       b.classList.toggle("is-current", i === centre);
       b.setAttribute("aria-current", i === centre ? "true" : "false");
@@ -261,6 +266,12 @@
     revealed = true;
     loader.classList.add("is-done");
     document.body.classList.remove("is-loading");
+    // A quick how-to on touch screens
+    if (coarse) {
+      const hint = $("m-hint");
+      setTimeout(() => hint.classList.add("is-on"), 900);
+      setTimeout(() => hint.classList.remove("is-on"), 4600);
+    }
     setTimeout(() => loader.remove(), 1300);
   }
   (function tick() {
@@ -294,7 +305,7 @@
     return;
   }
 
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.75 : 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.setClearColor(0xffffff, 1);
 
@@ -517,7 +528,9 @@
   // Dragging a painting spins it; dragging empty space turns the whole ring
   canvas.addEventListener("pointerdown", (e) => {
     ptr.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
-    drag = { x: e.clientX, y: e.clientY, lastX: e.clientX, moved: 0, card: pick() };
+    // On touch screens only the centre painting spins; swiping elsewhere turns the ring
+    const hit = pick();
+    drag = { x: e.clientX, y: e.clientY, lastX: e.clientX, moved: 0, card: coarse && hit !== centre ? -1 : hit };
     canvas.setPointerCapture(e.pointerId);
   });
 
@@ -601,6 +614,9 @@
     camera.fov = baseFov;
     ringRX = w < h ? 2.5 : 4.4;
     ringRZ = w < h ? 1.7 : 2.3;
+    // On phones, lift the scene so the centre painting sits above the bottom panel
+    if (phone.matches) camera.setViewOffset(w, h, 0, h * 0.13, w, h);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
   addEventListener("resize", resize);

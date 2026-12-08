@@ -657,3 +657,116 @@ body.is-loading .hud { opacity: 0; }
     transition-delay: 0ms !important;
   }
 }
+
+/* Text list on desktop, thumbnails on phones */
+.wl-thumb { display: none; }
+
+.m-shade, .m-hint { display: none; }
+
+/* ---------- Phones ---------- */
+
+@media (max-width: 800px) {
+  .hud-top { padding-top: calc(var(--pad) + env(safe-area-inset-top)); }
+
+  /* Soft white fade behind the bottom panel */
+  .m-shade {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9;
+    height: calc(300px + env(safe-area-inset-bottom));
+    background: linear-gradient(to top, var(--paper) 58%, rgb(255 255 255 / 0));
+    pointer-events: none;
+    transition: opacity 700ms var(--ease) 600ms;
+  }
+  body.is-loading .m-shade { opacity: 0; }
+
+  .now {
+    left: var(--pad);
+    right: var(--pad);
+    top: auto;
+    bottom: calc(132px + env(safe-area-inset-bottom));
+    translate: none;
+    max-width: none;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: end;
+    column-gap: 12px;
+  }
+  .now > .dim { grid-column: 1; }
+  .now-title { grid-column: 1; margin-top: 4px; font-size: 26px; }
+  .now-meta { grid-column: 1; margin-top: 4px; }
+  .now .view-btn {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+    margin: 0;
+    padding: 0 16px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--paper);
+    text-shadow: none;
+  }
+  .now .view-btn:hover { color: var(--paper); background: var(--pink); }
+
+  /* Painting strip */
+  .works {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    translate: none;
+    text-align: left;
+  }
+  .works ol {
+    display: flex;
+    gap: 8px;
+    padding: 4px var(--pad);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .works ol::-webkit-scrollbar { display: none; }
+  .works li { flex: none; scroll-snap-align: center; }
+  .work-btn {
+    width: 52px;
+    height: 62px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    overflow: hidden;
+    transition: border-color 200ms var(--ease), transform 250ms var(--ease-out);
+  }
+  .work-btn::before { display: none; }
+  .work-btn.is-current { border-color: var(--pink); transform: translateY(-3px); }
+  .wl-thumb { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .wl-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .hud-bottom { padding-bottom: calc(var(--pad) + env(safe-area-inset-bottom)); }
+
+  /* One-time how-to */
+  .m-hint {
+    display: block;
+    position: fixed;
+    left: 50%;
+    top: 42%;
+    z-index: 11;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgb(10 10 10 / 0.82);
+    color: var(--paper);
+    font-size: 11px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    translate: -50% 8px;
+    transition: opacity 400ms var(--ease), translate 400ms var(--ease-out);
+  }
+  .m-hint.is-on { opacity: 1; translate: -50% 0; }
+
+  /* Painting page fits the notch and home bar */
+  .lightbox {
+    padding: calc(10px + env(safe-area-inset-top)) 10px calc(10px + env(safe-area-inset-bottom));
+  }
+}
