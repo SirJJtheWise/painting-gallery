@@ -29,10 +29,31 @@
     current = wrap(i);
     const p = PAINTINGS[current];
     resetZoom(false);
+    // Fade the old painting out, the new one in once it has loaded
+    lbImg.classList.add("is-swapping");
+    lbImg.onload = () => lbImg.classList.remove("is-swapping");
     lbImg.src = p.file;
     lbImg.alt = p.title;
+    if (lbImg.complete) lbImg.classList.remove("is-swapping");
     $("lb-title").textContent = p.title;
+    $("lb-desc").textContent = p.description || "";
     $("lb-count").textContent = `${pad(current + 1)} / ${pad(N)}`;
+
+    // Details table: whatever paintings.js gives, plus the number and shape
+    const r = p.w && p.h ? p.w / p.h : 0;
+    const rows = [
+      ["No.", `${pad(current + 1)} / ${pad(N)}`],
+      ["Medium", p.medium],
+      ["Size", p.size],
+      ["Year", p.year],
+      ["Format", r ? (r > 1.05 ? "Landscape" : r < 0.95 ? "Portrait" : "Square") : ""],
+    ].filter(([, v]) => v);
+    $("lb-meta").replaceChildren(...rows.flatMap(([k, v]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = `[${k}]`;
+      dd.textContent = v;
+      return [dt, dd];
+    }));
     history.replaceState(null, "", `#${current + 1}`);
     [current - 1, current + 1].forEach((n) => (new Image().src = PAINTINGS[wrap(n)].file));
   }
@@ -44,6 +65,8 @@
   });
 
   $("lb-close").addEventListener("click", () => lightbox.close());
+  // Clicking the blurred room around the panel closes it
+  lightbox.addEventListener("click", (e) => { if (e.target === lightbox) lightbox.close(); });
   $("lb-prev").addEventListener("click", () => show(current - 1));
   $("lb-next").addEventListener("click", () => show(current + 1));
 
@@ -151,7 +174,6 @@
     if (Math.hypot(dx, dy) < 6) {
       if (scale > 1.01) resetZoom();
       else if (startPt.target === lbImg) zoomAt(2.5, e.clientX, e.clientY);
-      else lightbox.close(); // tapped the empty space around the painting
     } else if (scale <= 1.01 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
       show(current + (dx < 0 ? 1 : -1));
     }

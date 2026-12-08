@@ -1,6 +1,8 @@
 // Your paintings, in the order they appear (the first one sits on top of the pile).
 // file: the full-size image, thumb: a smaller copy for the pile and lists,
 // w / h: the painting's proportions (pixel size is fine), title: shown on the site.
+// Optional, shown on the painting's page when you add them:
+//   description: "A short line about it", medium: "Acrylic on canvas", size: "24 × 30 cm", year: "2026"
 const PAINTINGS = [
   { file: "images/paintings/sunset-flowers.jpg", thumb: "images/paintings/sunset-flowers-sm.jpg", w: 935, h: 1142, title: "Sunset Flowers" },
   { file: "images/paintings/living-room.jpg", thumb: "images/paintings/living-room-sm.jpg", w: 1125, h: 928, title: "The Living Room" },

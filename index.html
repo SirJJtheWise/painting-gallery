@@ -82,22 +82,43 @@
     <ul class="index-grid" id="index-grid"></ul>
   </section>
 
-  <dialog class="lightbox" id="lightbox" aria-label="Painting viewer">
-    <div class="lb-stage" id="lb-stage">
-      <img class="lb-img" id="lb-img" alt="" draggable="false">
+  <!-- Painting page: a panel floating over the blurred room -->
+  <dialog class="lightbox" id="lightbox" aria-labelledby="lb-title">
+    <div class="lb-panel">
+      <div class="lb-info">
+        <button class="lb-close" id="lb-close" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l5 5M9 5v4H5M20 4l-5 5M15 5v4h4M4 20l5-5M9 19v-4H5M20 20l-5-5M15 19v-4h4"/></svg>
+        </button>
+        <h2 class="lb-title" id="lb-title"></h2>
+        <p class="lb-desc dim" id="lb-desc"></p>
+
+        <div class="lb-bottom">
+          <dl class="lb-meta" id="lb-meta"></dl>
+          <div class="lb-nav">
+            <button type="button" class="lb-step" id="lb-prev" aria-label="Previous painting"><span aria-hidden="true">&larr;</span> Prev</button>
+            <span class="lb-count dim" id="lb-count"></span>
+            <button type="button" class="lb-step" id="lb-next" aria-label="Next painting">Next <span aria-hidden="true">&rarr;</span></button>
+          </div>
+          <div class="lb-logo" aria-hidden="true">
+            <svg class="mark chrome" viewBox="0 0 120 60">
+              <defs>
+                <linearGradient id="chrome" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#f4f4f4"/><stop offset=".35" stop-color="#8d8d8d"/>
+                  <stop offset=".5" stop-color="#ffffff"/><stop offset=".7" stop-color="#5e5e5e"/><stop offset="1" stop-color="#d8d8d8"/>
+                </linearGradient>
+              </defs>
+              <ellipse cx="60" cy="30" rx="54" ry="18" transform="rotate(-10 60 30)" style="stroke:url(#chrome)"/>
+              <circle cx="96" cy="16" r="7" style="fill:url(#chrome)"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="lb-stage" id="lb-stage">
+        <img class="lb-img" id="lb-img" alt="" draggable="false">
+        <span class="lb-hint" aria-hidden="true">Click to zoom</span>
+      </div>
     </div>
-    <p class="lb-count" id="lb-count"></p>
-    <p class="lb-title" id="lb-title"></p>
-    <p class="lb-hint dim">Click to zoom</p>
-    <button class="lb-btn lb-close" id="lb-close" aria-label="Close">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-    <button class="lb-btn lb-prev" id="lb-prev" aria-label="Previous painting">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
-    </button>
-    <button class="lb-btn lb-next" id="lb-next" aria-label="Next painting">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    </button>
   </dialog>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
