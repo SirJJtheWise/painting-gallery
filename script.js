@@ -3,400 +3,11 @@
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, "0");
   const wrap = (i) => (i + N) % N;
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const finePointer = matchMedia("(hover: hover) and (pointer: fine)").matches;
-  const label = (i) => `${pad(i + 1)} — ${PAINTINGS[i].title}`;
   const thumb = (p) => p.thumb || p.file;
-  const ratios = PAINTINGS.map((p) => (p.w && p.h ? p.w / p.h : 0.8));
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const coarse = matchMedia("(pointer: coarse)").matches;
 
-  /* ---------- Giant wordmarks fill their width ---------- */
-
-  function fitAll() {
-    document.querySelectorAll(".fit").forEach((el) => {
-      const target = el.parentElement.clientWidth;
-      el.style.fontSize = "100px";
-      const w = el.getBoundingClientRect().width;
-      if (w) el.style.fontSize = `${(100 * target) / w}px`;
-    });
-  }
-  fitAll();
-  document.fonts?.ready.then(fitAll);
-  new ResizeObserver(fitAll).observe(document.documentElement);
-
-  /* ---------- Intro: cut along the line ---------- */
-
-  const curtain = $("curtain");
-  const page = $("page");
-  const line = $("c-line");
-  const lineScissors = line.querySelector(".scissors");
-  let seen = false;
-  try { seen = sessionStorage.getItem("cut") === "1"; } catch {}
-
-  if (seen || location.hash) {
-    curtain.remove();
-    document.body.classList.remove("has-curtain");
-    requestAnimationFrame(start);
-  } else {
-    setupCurtain();
-  }
-
-  function setupCurtain() {
-    page.inert = true;
-    let done = false;
-    let cut = 0;
-    const setCut = (v) => { cut = v; line.style.setProperty("--cut", v); };
-    // Start with the scissors fully on screen, just in from the left edge
-    setCut((lineScissors.getBoundingClientRect().width + 24) / line.getBoundingClientRect().width);
-    lineScissors.classList.add("snip-idle");
-
-    // Loading counter and one dot per painting
-    const dots = $("c-dots");
-    const count = $("c-count");
-    let loaded = 0, shown = 0;
-    PAINTINGS.forEach((p) => {
-      const dot = document.createElement("i");
-      dots.appendChild(dot);
-      const img = new Image();
-      img.onload = img.onerror = () => { loaded++; dot.classList.add("is-loaded"); };
-      img.src = thumb(p);
-    });
-    (function tick() {
-      const target = (loaded / N) * 100;
-      shown += (target - shown) * 0.12;
-      if (target - shown < 0.5) shown = target;
-      count.textContent = String(Math.round(shown)).padStart(3, "0");
-      if (!done) requestAnimationFrame(tick);
-    })();
-
-    // Drag the scissors along the line
-    let dragging = false;
-    line.addEventListener("pointerdown", (e) => {
-      if (done) return;
-      dragging = true;
-      line.setPointerCapture(e.pointerId);
-      line.classList.add("is-dragging");
-      lineScissors.classList.replace("snip-idle", "is-snipping");
-    });
-    line.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      const r = line.getBoundingClientRect();
-      setCut(Math.min(1, Math.max(cut, (e.clientX - r.left) / r.width)));
-      if (cut > 0.97) finish();
-    });
-    const release = () => {
-      if (!dragging) return;
-      dragging = false;
-      line.classList.remove("is-dragging");
-      if (cut > 0.5) finish();
-      else lineScissors.classList.replace("is-snipping", "snip-idle");
-    };
-    line.addEventListener("pointerup", release);
-    line.addEventListener("pointercancel", release);
-
-    // Other ways in: the button, the bottom half, scrolling, swiping up, keys
-    $("c-cut").addEventListener("click", finish);
-    curtain.querySelector(".c-bottom").addEventListener("click", finish);
-    curtain.addEventListener("wheel", (e) => { if (e.deltaY > 10) finish(); }, { passive: true });
-    let touchY = null;
-    curtain.addEventListener("touchstart", (e) => { touchY = e.touches[0].clientY; }, { passive: true });
-    curtain.addEventListener("touchend", (e) => {
-      if (touchY !== null && touchY - e.changedTouches[0].clientY > 50) finish();
-      touchY = null;
-    });
-    addEventListener("keydown", function onKey(e) {
-      if (done) return removeEventListener("keydown", onKey);
-      if (["ArrowDown", "PageDown", "Escape", " ", "Enter"].includes(e.key) && e.target === document.body) {
-        e.preventDefault();
-        finish();
-      }
-    });
-
-    function finish() {
-      if (done) return;
-      done = true;
-      try { sessionStorage.setItem("cut", "1"); } catch {}
-      lineScissors.classList.remove("snip-idle");
-      lineScissors.classList.add("is-snipping");
-
-      // The scissors run the rest of the way, then the sheet splits open
-      const from = cut;
-      const dur = reducedMotion ? 1 : 300 + (1 - from) * 900;
-      const t0 = performance.now();
-      (function run(now) {
-        const t = Math.min(1, (now - t0) / dur);
-        setCut(from + (1.06 - from) * (1 - Math.pow(1 - t, 2)));
-        if (t < 1) return requestAnimationFrame(run);
-        curtain.classList.add("is-open");
-        page.inert = false;
-        document.body.classList.remove("has-curtain");
-        setTimeout(start, reducedMotion ? 0 : 250);
-        setTimeout(() => curtain.remove(), reducedMotion ? 0 : 1200);
-      })(t0);
-    }
-
-  }
-
-  /* ---------- Header details ---------- */
-
-  $("count-serif").textContent = `${N} painting${N === 1 ? "" : "s"}`;
-  $("on-view").textContent = `${pad(N)} works on view`;
-  $("year").textContent = new Date().getFullYear();
-
-  function clock() {
-    const d = new Date();
-    const off = -d.getTimezoneOffset();
-    const h = Math.trunc(Math.abs(off) / 60), m = Math.abs(off) % 60;
-    const gmt = `GMT${off < 0 ? "-" : "+"}${h}${m ? ":" + pad(m) : ""}`;
-    $("clock").textContent = `${d.toLocaleTimeString("en-GB")} (${gmt})`;
-  }
-  clock();
-  setInterval(clock, 1000);
-
-  /* ---------- Canvas tilt + light sheen ---------- */
-
-  // The canvas leans toward the pointer and a soft highlight follows it
-  function addTilt(el) {
-    if (!finePointer || reducedMotion) return;
-    el.addEventListener("pointermove", (e) => {
-      const r = el.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      el.style.setProperty("--ry", `${(x - 0.5) * 14}deg`);
-      el.style.setProperty("--rx", `${(0.5 - y) * 12}deg`);
-      el.style.setProperty("--gx", `${x * 100}%`);
-      el.style.setProperty("--gy", `${y * 100}%`);
-    });
-    el.addEventListener("pointerleave", () => {
-      el.style.setProperty("--rx", "0deg");
-      el.style.setProperty("--ry", "0deg");
-    });
-  }
-
-  /* ---------- The pile ---------- */
-
-  const pile = $("pile-cards");
-  const pileLabel = $("pile-label");
-  const cards = [];
-  let order = PAINTINGS.map((_, i) => N - 1 - i); // back → front, first painting on top
-  let busy = false;
-  const front = () => order[N - 1];
-
-  PAINTINGS.forEach((p, i) => {
-    const li = document.createElement("li");
-    li.innerHTML = `<button class="pile-card art" type="button"><img alt="" draggable="false"><span class="glare"></span></button>`;
-    const card = li.firstElementChild;
-    const img = card.querySelector("img");
-    img.src = thumb(p);
-    // Paintings without a listed size get measured once their image loads
-    if (!(p.w && p.h)) img.addEventListener("load", () => { ratios[i] = img.naturalWidth / img.naturalHeight; layout(); }, { once: true });
-    addTilt(card);
-    card.setAttribute("aria-label", `Open ${p.title}`);
-    card.addEventListener("pointerenter", () => (pileLabel.textContent = label(i)));
-    card.addEventListener("focus", () => (pileLabel.textContent = label(i)));
-    card.addEventListener("click", (e) => {
-      if (card.dataset.dragged) { delete card.dataset.dragged; e.preventDefault(); return; }
-      open(i);
-    });
-    addFling(card, i);
-    cards[i] = card;
-    pile.appendChild(li);
-  });
-
-  pile.addEventListener("pointerleave", () => {
-    pileLabel.textContent = label(front());
-    pile.style.setProperty("--mx", 0);
-    pile.style.setProperty("--my", 0);
-  });
-  pile.addEventListener("focusout", () => (pileLabel.textContent = label(front())));
-
-  // Cascade the cards from the back (top-left) to the front (bottom-right).
-  // Every painting keeps its own proportions; all get roughly the same area.
-  function layout() {
-    const W = pile.clientWidth, H = pile.clientHeight;
-    const base = W * parseFloat(getComputedStyle(pile).getPropertyValue("--cw"));
-    let area = base * base * 0.8;
-    let sizes = ratios.map((r) => [Math.sqrt(area * r), Math.sqrt(area / r)]);
-    const fit = Math.min(1, (H * 0.74) / Math.max(...sizes.map((s) => s[1])), (W * 0.62) / Math.max(...sizes.map((s) => s[0])));
-    sizes = sizes.map(([w, h]) => [w * fit, h * fit]);
-    const maxW = Math.max(...sizes.map((s) => s[0])), maxH = Math.max(...sizes.map((s) => s[1]));
-    const px = W * 0.05, py = H * 0.06;
-    const steps = Math.max(1, N - 1);
-    const dx = (W - 2 * px - maxW) / steps, dy = (H - 2 * py - maxH) / steps;
-    order.forEach((idx, k) => {
-      const c = cards[idx];
-      const [w, h] = sizes[idx];
-      const cx = px + maxW / 2 + k * dx, cy = py + maxH / 2 + k * dy;
-      c.style.setProperty("--w", `${w}px`);
-      c.style.setProperty("--h", `${h}px`);
-      c.style.setProperty("--x", `${cx - w / 2}px`);
-      c.style.setProperty("--y", `${cy - h / 2}px`);
-      c.style.setProperty("--k", k);
-      c.style.setProperty("--d", ((k + 1) / N).toFixed(3));
-      c.classList.toggle("is-front", k === N - 1);
-    });
-    pileLabel.textContent = label(front());
-  }
-  layout();
-  new ResizeObserver(layout).observe(pile);
-
-  // Cards drift with the mouse; the ones in front move more
-  if (finePointer && !reducedMotion) {
-    pile.addEventListener("pointermove", (e) => {
-      const r = pile.getBoundingClientRect();
-      pile.style.setProperty("--mx", (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3));
-      pile.style.setProperty("--my", (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
-    });
-  }
-
-  // Send the front card to the back
-  function shuffle(dir = 1) {
-    if (busy || N < 2) return;
-    busy = true;
-    pile.classList.remove("is-dealing");
-    const idx = front();
-    const card = cards[idx];
-    card.style.setProperty("--fly", dir);
-    card.classList.add("is-flying");
-    let landed = false;
-    const finishFly = () => {
-      if (landed) return;
-      landed = true;
-      card.classList.add("no-trans");
-      card.classList.remove("is-flying");
-      card.style.removeProperty("--dx");
-      order = [idx, ...order.slice(0, -1)];
-      layout();
-      card.offsetWidth; // apply the new spot before re-enabling transitions
-      card.classList.remove("no-trans");
-      card.classList.add("is-landing");
-      card.addEventListener("animationend", () => card.classList.remove("is-landing"), { once: true });
-      busy = false;
-    };
-    if (reducedMotion) return finishFly();
-    card.addEventListener("animationend", finishFly, { once: true });
-    setTimeout(finishFly, 700); // in case the animation never reports back
-  }
-
-  $("shuffle").addEventListener("click", () => shuffle(1));
-
-  // Drag the front card sideways and let go to toss it to the back
-  function addFling(card, i) {
-    let sx = null, dx = 0;
-    card.addEventListener("pointerdown", (e) => {
-      if (i !== front() || busy) return;
-      sx = e.clientX; dx = 0;
-    });
-    card.addEventListener("pointermove", (e) => {
-      if (sx === null) return;
-      dx = e.clientX - sx;
-      if (Math.abs(dx) > 6 && !card.classList.contains("is-dragging")) {
-        card.setPointerCapture(e.pointerId);
-        card.classList.add("is-dragging");
-      }
-      if (card.classList.contains("is-dragging")) card.style.setProperty("--dx", `${dx}px`);
-    });
-    const end = () => {
-      if (sx === null) return;
-      sx = null;
-      if (!card.classList.contains("is-dragging")) return;
-      card.classList.remove("is-dragging");
-      card.dataset.dragged = "1";
-      setTimeout(() => delete card.dataset.dragged, 50);
-      if (Math.abs(dx) > 70) shuffle(dx > 0 ? 1 : -1);
-      else card.style.removeProperty("--dx");
-    };
-    card.addEventListener("pointerup", end);
-    card.addEventListener("pointercancel", end);
-  }
-
-  // Deal the cards in once the page is revealed
-  function start() {
-    pile.classList.replace("is-waiting", "is-dealing");
-    setTimeout(() => pile.classList.remove("is-dealing"), 900 + N * 90);
-  }
-
-  /* ---------- Index: list or grid ---------- */
-
-  const items = $("items");
-  const preview = $("preview");
-
-  PAINTINGS.forEach((p, i) => {
-    const li = document.createElement("li");
-    li.className = "reveal";
-    li.innerHTML = `
-      <button class="row" type="button">
-        <span class="r-num">(${pad(i + 1)})</span>
-        <span class="r-title"></span>
-        <span class="r-media"><span class="art"><img loading="lazy" decoding="async" alt=""><span class="glare"></span></span></span>
-        <svg class="r-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
-      </button>`;
-    li.querySelector(".r-title").textContent = p.title;
-    li.querySelector("img").src = thumb(p);
-    const art = li.querySelector(".art");
-    art.style.setProperty("--ar", ratios[i]);
-    if (!(p.w && p.h)) li.querySelector("img").addEventListener("load", (e) => art.style.setProperty("--ar", e.target.naturalWidth / e.target.naturalHeight), { once: true });
-    addTilt(art);
-    const row = li.firstElementChild;
-    row.setAttribute("aria-label", `Open ${p.title}`);
-    row.addEventListener("click", () => open(i));
-    row.addEventListener("pointerenter", () => {
-      if (!finePointer || items.dataset.view !== "list") return;
-      preview.src = thumb(p);
-      preview.classList.add("is-on");
-    });
-    items.appendChild(li);
-  });
-
-  items.addEventListener("pointerleave", () => preview.classList.remove("is-on"));
-
-  const toggles = document.querySelectorAll(".toggle button");
-  function setView(view) {
-    items.dataset.view = view;
-    toggles.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
-    preview.classList.remove("is-on");
-    try { localStorage.setItem("view", view); } catch {}
-  }
-  toggles.forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
-  try { const v = localStorage.getItem("view"); if (v === "grid") setView(v); } catch {}
-
-  // The preview eases after the cursor and tilts with its speed
-  if (finePointer) {
-    let mx = 0, my = 0, x = 0, y = 0;
-    addEventListener("pointermove", (e) => { mx = e.clientX; my = e.clientY; });
-    (function follow() {
-      const vx = mx - x;
-      x += vx * (reducedMotion ? 1 : 0.16);
-      y += (my - y) * (reducedMotion ? 1 : 0.16);
-      preview.style.setProperty("--px", `${x}px`);
-      preview.style.setProperty("--py", `${y}px`);
-      preview.style.setProperty("--pr", `${Math.max(-12, Math.min(12, vx * 0.08))}deg`);
-      requestAnimationFrame(follow);
-    })();
-  }
-
-  /* ---------- Scroll reveal ---------- */
-
-  const reveals = document.querySelectorAll(".reveal");
-  if ("IntersectionObserver" in window && !reducedMotion) {
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => {
-        if (!e.isIntersecting) return;
-        const n = [...e.target.parentElement.children].indexOf(e.target);
-        e.target.style.transitionDelay = `${(n % 4) * 70}ms`;
-        e.target.classList.add("is-visible");
-        io.unobserve(e.target);
-      });
-    }, { rootMargin: "0px 0px -40px 0px" });
-    reveals.forEach((el) => io.observe(el));
-  } else {
-    reveals.forEach((el) => el.classList.add("is-visible"));
-  }
-
-  // Snip the footer scissors while the footer is on screen
-  const footScissors = document.querySelector(".foot-line .scissors");
-  if ("IntersectionObserver" in window && !reducedMotion) {
-    new IntersectionObserver(([e]) => footScissors.classList.toggle("snip-idle", e.isIntersecting))
-      .observe(footScissors);
-  }
+  let centre = 0; // the painting in the middle of the room
 
   /* ---------- Lightbox ---------- */
 
@@ -407,7 +18,6 @@
   let lastFocused = null;
 
   function open(i) {
-    preview.classList.remove("is-on");
     if (!lightbox.open) {
       lastFocused = document.activeElement;
       lightbox.showModal();
@@ -551,8 +161,363 @@
   stage.addEventListener("pointerup", endPointer);
   stage.addEventListener("pointercancel", endPointer);
 
+
   /* ---------- Open from a link like .../#3 ---------- */
 
   const fromHash = parseInt(location.hash.slice(1), 10);
-  if (fromHash >= 1 && fromHash <= N) open(fromHash - 1);
+  if (fromHash >= 1 && fromHash <= N) setTimeout(() => open(fromHash - 1), 0);
+
+  /* ---------- HUD ---------- */
+
+  $("year").textContent = new Date().getFullYear();
+  $("index-count").textContent = `(${pad(N)})`;
+  const clock = () => ($("clock").textContent = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
+  clock();
+  setInterval(clock, 10000);
+
+  const list = $("works-list");
+  const listBtns = PAINTINGS.map((p, i) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "work-btn";
+    b.textContent = p.title;
+    b.addEventListener("click", () => select(i));
+    b.addEventListener("pointerenter", () => (hoverFromList = i));
+    b.addEventListener("pointerleave", () => (hoverFromList = -1));
+    li.appendChild(b);
+    list.appendChild(li);
+    return b;
+  });
+
+  function updateHud() {
+    $("now-title").textContent = PAINTINGS[centre].title;
+    $("now-num").textContent = `${pad(centre + 1)} / ${pad(N)}`;
+    listBtns.forEach((b, i) => {
+      b.classList.toggle("is-current", i === centre);
+      b.setAttribute("aria-current", i === centre ? "true" : "false");
+    });
+  }
+
+  $("now-open").addEventListener("click", () => open(centre));
+
+  /* ---------- Index overlay ---------- */
+
+  const index = $("index");
+  const grid = $("index-grid");
+  PAINTINGS.forEach((p, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `
+      <button class="index-item" type="button">
+        <span class="index-frame"><img loading="lazy" alt=""></span>
+        <span class="index-meta"><span class="dim">${pad(i + 1)}</span><span class="t"></span></span>
+      </button>`;
+    li.querySelector("img").src = thumb(p);
+    li.querySelector(".t").textContent = p.title;
+    li.querySelector("button").setAttribute("aria-label", `Open ${p.title}`);
+    li.querySelector("button").addEventListener("click", () => open(i));
+    grid.appendChild(li);
+  });
+
+  function showIndex(on) {
+    index.hidden = !on;
+    $("nav-index").classList.toggle("is-active", on);
+    $("nav-works").classList.toggle("is-active", !on);
+    if (on) $("index-close").focus();
+  }
+  $("nav-index").addEventListener("click", () => showIndex(true));
+  $("nav-works").addEventListener("click", () => showIndex(false));
+  $("index-close").addEventListener("click", () => showIndex(false));
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !index.hidden && !lightbox.open) showIndex(false); });
+
+  /* ---------- Loader ---------- */
+
+  const loader = $("loader");
+  let loaded = 0, shown = 0, revealed = false;
+  function reveal() {
+    if (revealed) return;
+    revealed = true;
+    loader.classList.add("is-done");
+    document.body.classList.remove("is-loading");
+    setTimeout(() => loader.remove(), 1300);
+  }
+  (function tick() {
+    const target = (loaded / N) * 100;
+    shown += (target - shown) * 0.15;
+    if (target - shown < 0.5) shown = target;
+    const el = $("loader-count");
+    if (el) el.textContent = String(Math.round(shown)).padStart(3, "0");
+    if (shown >= 100) setTimeout(reveal, reducedMotion ? 0 : 250);
+    else if (!revealed) requestAnimationFrame(tick);
+  })();
+  setTimeout(reveal, 8000); // never keep people waiting on a slow image
+
+  /* ---------- 3D room ---------- */
+
+  const canvas = $("scene");
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  } catch {
+    renderer = null;
+  }
+
+  if (!renderer || typeof THREE === "undefined") {
+    // No 3D available: the index becomes the page
+    canvas.remove();
+    loaded = N;
+    showIndex(true);
+    $("index-close").hidden = true;
+    updateHud();
+    return;
+  }
+
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.setClearColor(0xffffff, 1);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xffffff, 7, 17);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 60);
+  camera.position.z = 2.2;
+
+  // The room: a tall cylinder of faint grid lines around the viewer
+  (function buildRoom() {
+    const R = 10, top = 6, bottom = -6, pts = [];
+    for (let k = 0; k < 28; k++) {
+      const a = (k / 28) * Math.PI * 2;
+      pts.push(Math.sin(a) * R, bottom, Math.cos(a) * R, Math.sin(a) * R, top, Math.cos(a) * R);
+    }
+    for (let y = bottom; y <= top; y += 2.4) {
+      for (let k = 0; k < 96; k++) {
+        const a1 = (k / 96) * Math.PI * 2, a2 = ((k + 1) / 96) * Math.PI * 2;
+        pts.push(Math.sin(a1) * R, y, Math.cos(a1) * R, Math.sin(a2) * R, y, Math.cos(a2) * R);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    scene.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xdedede, fog: true })));
+  })();
+
+  // A painting card, bent slightly like a sheet of paper curving toward you
+  function cardGeometry(aspect) {
+    const w = aspect, h = 1, bend = 2.4;
+    const g = new THREE.PlaneGeometry(w, h, 32, 1);
+    const pos = g.attributes.position;
+    for (let v = 0; v < pos.count; v++) {
+      const x = pos.getX(v), a = x / bend;
+      pos.setX(v, Math.sin(a) * bend);
+      pos.setZ(v, bend * (1 - Math.cos(a)));
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+
+  const loaderTex = new THREE.TextureLoader();
+  const cards = PAINTINGS.map((p, i) => {
+    const aspect = p.w && p.h ? p.w / p.h : 0.8;
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0 });
+    const mesh = new THREE.Mesh(cardGeometry(aspect), mat);
+    mesh.userData = { i, aspect, scale: 1, hover: 0, seed: Math.random() * 100 };
+    loaderTex.load(thumb(p), (tex) => {
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      mat.map = tex;
+      mat.needsUpdate = true;
+      loaded++;
+    }, undefined, () => loaded++);
+    scene.add(mesh);
+    return mesh;
+  });
+
+  // Swap in the full-size image for whichever painting is in the centre
+  const fullTex = {};
+  function loadFull(i) {
+    if (fullTex[i]) return;
+    fullTex[i] = true;
+    loaderTex.load(PAINTINGS[i].file, (tex) => {
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      cards[i].material.map = tex;
+      cards[i].material.needsUpdate = true;
+    });
+  }
+
+  /* ---------- Layout targets ---------- */
+
+  let spin = 0, spinVel = 0, zeroG = false, time = 0;
+  const CZ = -3.1, CAM_Z = 2.2;     // centre painting depth, camera position
+  let ringRX = 4.4, ringRZ = 2.3;   // orbit ellipse around the centre painting (narrower on phones)
+  const tmp = new THREE.Object3D();
+  const others = () => cards.filter((c) => c.userData.i !== centre);
+
+  // Fixed random homes for zero gravity
+  const floatHome = cards.map(() => ({
+    pos: new THREE.Vector3((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 5.5, -1 - Math.random() * 7),
+    rot: new THREE.Euler((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.2),
+    spinRate: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.5),
+  }));
+
+  function target(card) {
+    const d = card.userData;
+    const t = time;
+    if (d.i === centre) {
+      tmp.position.set(0, Math.sin(t * 0.7) * 0.06, CZ);
+      tmp.rotation.set(Math.sin(t * 0.5) * 0.03, Math.sin(t * 0.4) * 0.06, 0);
+      return 2.5;
+    }
+    if (zeroG) {
+      const h = floatHome[d.i];
+      tmp.position.copy(h.pos);
+      tmp.position.x += Math.sin(t * 0.21 + d.seed) * 0.6;
+      tmp.position.y += Math.sin(t * 0.17 + d.seed * 2) * 0.5;
+      tmp.rotation.set(h.rot.x + t * h.spinRate.x, h.rot.y + t * h.spinRate.y, h.rot.z + t * h.spinRate.z);
+      return 1.15;
+    }
+    // The others orbit the centre painting on a tilted ellipse, always turned toward you
+    const k = others().indexOf(card);
+    const a = (k / (N - 1)) * Math.PI * 2 + spin + Math.PI / (N - 1);
+    const y = (k % 2 ? 1.1 : -0.9) + Math.cos(a) * 0.35 + Math.sin(t * 0.6 + d.seed) * 0.08;
+    tmp.position.set(Math.sin(a) * ringRX, y, CZ - Math.cos(a) * ringRZ);
+    tmp.lookAt(0, y * 0.4, CAM_Z);
+    tmp.rotateY(Math.sin(a) * 0.35);
+    tmp.rotateZ(Math.sin(t * 0.3 + d.seed) * 0.06);
+    return 1.35;
+  }
+
+  /* ---------- Input ---------- */
+
+  const ray = new THREE.Raycaster();
+  const ptr = new THREE.Vector2(-9, -9);
+  let mx = 0, my = 0, hovered = -1, hoverFromList = -1;
+  let drag = null;
+  const label = $("cursor-label");
+
+  canvas.addEventListener("pointerdown", (e) => {
+    drag = { x: e.clientX, y: e.clientY, lastX: e.clientX, moved: 0 };
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    mx = (e.clientX / innerWidth) * 2 - 1;
+    my = (e.clientY / innerHeight) * 2 - 1;
+    ptr.set(mx, -my);
+    label.style.setProperty("--x", `${e.clientX}px`);
+    label.style.setProperty("--y", `${e.clientY}px`);
+    if (drag) {
+      const dx = e.clientX - drag.lastX;
+      drag.lastX = e.clientX;
+      drag.moved = Math.max(drag.moved, Math.hypot(e.clientX - drag.x, e.clientY - drag.y));
+      if (drag.moved > 5) {
+        canvas.classList.add("is-dragging");
+        spinVel = dx * 0.006;
+        spin += spinVel;
+      }
+    }
+  });
+
+  const endDrag = (e) => {
+    if (!drag) return;
+    const wasClick = drag.moved <= 5;
+    drag = null;
+    canvas.classList.remove("is-dragging");
+    if (wasClick) {
+      ptr.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
+      const hit = pick();
+      if (hit >= 0) hit === centre ? open(centre) : select(hit);
+    }
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", () => { drag = null; canvas.classList.remove("is-dragging"); });
+  canvas.addEventListener("pointerleave", () => { if (!drag) ptr.set(-9, -9); });
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    spinVel += e.deltaY * 0.00025;
+  }, { passive: false });
+
+  addEventListener("keydown", (e) => {
+    if (lightbox.open || !index.hidden) return;
+    if (e.key === "ArrowRight") select(centre + 1);
+    else if (e.key === "ArrowLeft") select(centre - 1);
+  });
+
+  $("zero-g").addEventListener("change", (e) => {
+    zeroG = e.target.checked;
+    $("hint-text").textContent = zeroG ? "Floating freely" : "Drag to explore";
+  });
+
+  function pick() {
+    ray.setFromCamera(ptr, camera);
+    const hits = ray.intersectObjects(cards);
+    return hits.length ? hits[0].object.userData.i : -1;
+  }
+
+  function select(i) {
+    centre = wrap(i);
+    loadFull(centre);
+    updateHud();
+  }
+
+  /* ---------- Render loop ---------- */
+
+  function resize() {
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // Narrow screens pull the camera back a little so the ring still fits
+    camera.fov = w < h ? 74 : 60;
+    ringRX = w < h ? 2.5 : 4.4;
+    ringRZ = w < h ? 1.7 : 2.3;
+    camera.updateProjectionMatrix();
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  let last = performance.now();
+  const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!reducedMotion) time += dt;
+
+    // Spin: drag/wheel momentum, plus a slow drift when idle
+    if (!drag) {
+      spin += spinVel;
+      spinVel *= Math.pow(0.04, dt);
+      if (!reducedMotion && hovered < 0 && Math.abs(spinVel) < 0.0005) spin += dt * 0.06;
+    }
+
+    // Camera leans gently toward the pointer
+    camera.rotation.y += (-mx * 0.09 - camera.rotation.y) * ease(dt, 3);
+    camera.rotation.x += (-my * 0.06 - camera.rotation.x) * ease(dt, 3);
+
+    hovered = drag && drag.moved > 5 ? -1 : coarse ? -1 : pick();
+    const highlight = hoverFromList >= 0 ? hoverFromList : hovered;
+    canvas.classList.toggle("is-hovering", hovered >= 0);
+    label.classList.toggle("is-on", hovered >= 0);
+    if (hovered >= 0) label.textContent = hovered === centre ? "View ↗" : PAINTINGS[hovered].title;
+
+    const k = ease(dt, reducedMotion ? 60 : 4.5);
+    cards.forEach((c) => {
+      const d = c.userData;
+      const s = target(c);
+      d.hover += ((d.i === highlight ? 1 : 0) - d.hover) * ease(dt, 8);
+      c.position.lerp(tmp.position, k);
+      c.quaternion.slerp(tmp.quaternion, k);
+      const scale = s * (1 + d.hover * 0.08);
+      d.scale += (scale - d.scale) * k;
+      c.scale.setScalar(d.scale);
+      if (c.material.map) c.material.opacity += (1 - c.material.opacity) * ease(dt, 3);
+    });
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+
+  // Start every card at the centre so they spread out when the page opens
+  cards.forEach((c) => { c.position.set(0, 0, -6); c.scale.setScalar(0.01); c.userData.scale = 0.01; });
+  select(0);
+  requestAnimationFrame(frame);
 })();

@@ -5,112 +5,81 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Gallery</title>
   <meta name="description" content="A gallery of my paintings.">
-  <meta name="theme-color" content="#d0182f">
+  <meta name="theme-color" content="#ff295e">
   <meta name="color-scheme" content="only light">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;800;900&family=JetBrains+Mono:wght@500&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
-<body class="has-curtain">
+<body class="is-loading">
 
-  <!-- Intro: a red sheet you cut open -->
-  <div class="curtain" id="curtain">
-    <div class="c-top">
-      <p class="wordmark" aria-hidden="true"><span class="fit">Gallery</span></p>
-      <div class="c-bar">
-        <span class="mono c-count" id="c-count" aria-hidden="true">000</span>
-        <button class="mono c-cut" id="c-cut" type="button">
-          <span>Cut along line</span>
-          <span class="c-chev" aria-hidden="true">
-            <svg viewBox="0 0 30 10"><path d="M0 0l7 5-7 5zM11 0l7 5-7 5zM22 0l7 5-7 5z"/></svg>
-          </span>
-        </button>
-      </div>
-      <div class="c-line" id="c-line" aria-hidden="true">
-        <span class="c-solid"></span>
-        <svg class="scissors" viewBox="0 0 64 40">
-          <g class="blade blade-a"><circle cx="9" cy="9" r="6.5"/><path d="M14 12.5L26 20L62 21.5"/></g>
-          <g class="blade blade-b"><circle cx="9" cy="31" r="6.5"/><path d="M14 27.5L26 20L62 18.5"/></g>
-          <circle class="pivot" cx="26" cy="20" r="1.8"/>
-        </svg>
-      </div>
-    </div>
-    <div class="c-bottom">
-      <div class="c-dots" id="c-dots" aria-hidden="true"></div>
-    </div>
+  <!-- Loader: a pink screen whose mark zooms toward you -->
+  <div class="loader" id="loader" aria-hidden="true">
+    <svg class="mark loader-mark" id="loader-mark" viewBox="0 0 120 60">
+      <ellipse cx="60" cy="30" rx="54" ry="18" transform="rotate(-10 60 30)"/>
+      <circle cx="96" cy="16" r="7"/>
+    </svg>
+    <span class="loader-count" id="loader-count">000</span>
   </div>
 
-  <div class="page" id="page">
-    <header class="top" id="top">
-      <h1 class="wordmark head-wm"><span class="fit">Gallery</span></h1>
-      <div class="top-row">
-        <nav class="links" aria-label="Main">
-          <a href="#pile">Works</a>
-          <a href="#index">Index</a>
-        </nav>
-        <p class="serif" id="count-serif"></p>
-      </div>
-    </header>
+  <!-- The 3D room -->
+  <canvas class="scene" id="scene" aria-hidden="true"></canvas>
+  <div class="cursor-label" id="cursor-label" aria-hidden="true"></div>
 
-    <main>
-      <!-- The stack of paintings -->
-      <section class="stage" id="pile" aria-label="Paintings">
-        <p class="mono side side-left">Local time<br><span id="clock">--:--:--</span></p>
+  <header class="hud hud-top">
+    <a class="brand" href="./" aria-label="Gallery, home">
+      <svg class="mark" viewBox="0 0 120 60" aria-hidden="true">
+        <ellipse cx="60" cy="30" rx="54" ry="18" transform="rotate(-10 60 30)"/>
+        <circle cx="96" cy="16" r="7"/>
+      </svg>
+    </a>
+    <p class="clock"><span class="dim">Local time</span> <span id="clock">--:--</span></p>
+    <nav class="nav" aria-label="Main">
+      <button type="button" class="nav-link is-active" id="nav-works">Works</button>
+      <button type="button" class="nav-link" id="nav-index">Index</button>
+    </nav>
+    <p class="hint"><span id="hint-text">Drag to explore</span> <span class="hint-line" aria-hidden="true"></span></p>
+  </header>
 
-        <div class="panel">
-          <ul class="pile is-waiting" id="pile-cards"></ul>
-          <div class="panel-ui">
-            <span class="mono" id="pile-label" aria-live="polite"></span>
-            <button class="mono ghost" id="shuffle" type="button">
-              Shuffle
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg>
-            </button>
-          </div>
-        </div>
+  <!-- Left: what's in the centre -->
+  <section class="hud now" aria-live="polite">
+    <p class="dim">Now showing</p>
+    <p class="now-title" id="now-title"></p>
+    <p class="now-meta"><span id="now-num"></span></p>
+    <button type="button" class="view-btn" id="now-open">View painting <span aria-hidden="true">&#8599;</span></button>
+  </section>
 
-        <p class="mono side side-right"><span class="diamond" aria-hidden="true"></span><span id="on-view"></span></p>
-      </section>
+  <!-- Right: list of paintings -->
+  <nav class="hud works" aria-label="Paintings">
+    <ol id="works-list"></ol>
+  </nav>
 
-      <!-- Index -->
-      <section class="index" id="index" aria-labelledby="index-title">
-        <div class="index-head">
-          <h2 class="mono" id="index-title">[ Index ]</h2>
-          <div class="toggle mono" role="group" aria-label="Layout">
-            <button type="button" data-view="list" aria-pressed="true">List</button>
-            <button type="button" data-view="grid" aria-pressed="false">Grid</button>
-          </div>
-        </div>
-        <ol class="items" id="items" data-view="list"></ol>
-      </section>
-    </main>
+  <footer class="hud hud-bottom">
+    <p class="dim">&copy; <span id="year"></span> Gallery</p>
+    <label class="switch">
+      <span>Zero gravity</span>
+      <input type="checkbox" id="zero-g" role="switch">
+      <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+    </label>
+  </footer>
 
-    <footer class="foot">
-      <div class="foot-row mono">
-        <span>&copy; <span id="year"></span></span>
-        <a href="#top">Back to top <span aria-hidden="true">&#9650;</span></a>
-      </div>
-      <div class="foot-line" aria-hidden="true">
-        <svg class="scissors" viewBox="0 0 64 40">
-          <g class="blade blade-a"><circle cx="9" cy="9" r="6.5"/><path d="M14 12.5L26 20L62 21.5"/></g>
-          <g class="blade blade-b"><circle cx="9" cy="31" r="6.5"/><path d="M14 27.5L26 20L62 18.5"/></g>
-          <circle class="pivot" cx="26" cy="20" r="1.8"/>
-        </svg>
-      </div>
-      <p class="wordmark" aria-hidden="true"><span class="fit">Gallery</span></p>
-    </footer>
-  </div>
-
-  <img class="preview" id="preview" alt="" aria-hidden="true">
+  <!-- Index overlay (also the fallback when 3D isn't available) -->
+  <section class="index" id="index" aria-label="Index of paintings" hidden>
+    <div class="index-head">
+      <p class="dim">Index <span id="index-count"></span></p>
+      <button type="button" class="index-close" id="index-close">Close <span aria-hidden="true">&#10005;</span></button>
+    </div>
+    <ul class="index-grid" id="index-grid"></ul>
+  </section>
 
   <dialog class="lightbox" id="lightbox" aria-label="Painting viewer">
     <div class="lb-stage" id="lb-stage">
       <img class="lb-img" id="lb-img" alt="" draggable="false">
     </div>
-    <p class="mono lb-count" id="lb-count"></p>
+    <p class="lb-count" id="lb-count"></p>
     <p class="lb-title" id="lb-title"></p>
-    <p class="mono lb-hint">Click to zoom</p>
-
+    <p class="lb-hint dim">Click to zoom</p>
     <button class="lb-btn lb-close" id="lb-close" aria-label="Close">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
@@ -122,6 +91,7 @@
     </button>
   </dialog>
 
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="paintings.js"></script>
   <script src="script.js"></script>
 </body>
