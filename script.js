@@ -627,7 +627,6 @@
     if (!reducedMotion) {
       const whoosh = Math.min(Math.abs(spinVel) * 900, 12);
       camera.fov += (baseFov + whoosh - camera.fov) * ease(dt, 6);
-      camera.rotation.z += (Math.max(-0.05, Math.min(0.05, -spinVel * 3)) - camera.rotation.z) * ease(dt, 5);
       camera.updateProjectionMatrix();
     }
     warpCursor(dt);
@@ -687,29 +686,28 @@
 
   // Custom cursor: a ring that lags behind and stretches in the direction you move
   const cur = $("cursor");
-  let rx = -999, ry = -999, px = -999, py = -999, stretch = 0, angle = 0;
+  let rx = -999, ry = -999, stretch = 0, angle = 0;
   canvas.addEventListener("pointerenter", () => cur.classList.add("is-on"));
   canvas.addEventListener("pointerleave", () => cur.classList.remove("is-on"));
   function warpCursor(dt) {
     if (coarse) return;
-    if (rx < -900) { rx = cx; ry = cy; px = cx; py = cy; }
-    const vx = cx - px, vy = cy - py;
-    px = cx; py = cy;
-    const speed = Math.hypot(vx, vy) / Math.max(dt, 0.008) / 1000;
-    if (speed > 0.05) angle = Math.atan2(vy, vx);
-    stretch += (Math.min(speed * 0.35, 0.75) - stretch) * ease(dt, 10);
-    rx += (cx - rx) * ease(dt, 18);
-    ry += (cy - ry) * ease(dt, 18);
+    if (rx < -900) { rx = cx; ry = cy; }
+    // The ring trails the pointer; how far behind it is sets the stretch and its direction
+    rx += (cx - rx) * ease(dt, 12);
+    ry += (cy - ry) * ease(dt, 12);
+    const lagX = cx - rx, lagY = cy - ry, lag = Math.hypot(lagX, lagY);
+    if (lag > 0.5) angle = Math.atan2(lagY, lagX);
+    const want = Math.min(lag / 70, 0.55);
+    stretch += (want - stretch) * ease(dt, 14);
     cur.style.setProperty("--x", `${rx}px`);
     cur.style.setProperty("--y", `${ry}px`);
-    cur.style.setProperty("--dx", `${cx}px`);
-    cur.style.setProperty("--dy", `${cy}px`);
     cur.style.setProperty("--a", `${angle}rad`);
     cur.style.setProperty("--sx", (1 + stretch).toFixed(3));
-    cur.style.setProperty("--sy", (1 - stretch * 0.45).toFixed(3));
+    cur.style.setProperty("--sy", (1 - stretch * 0.4).toFixed(3));
     cur.classList.toggle("is-hover", hovered >= 0);
     cur.classList.toggle("is-drag", !!(drag && drag.moved > 5));
   }
+
 
   // Start every card at the centre so they spread out when the page opens
   cards.forEach((c) => { c.position.set(0, 0, -6); c.scale.setScalar(0.01); c.userData.scale = 0.01; c.userData.base.copy(c.quaternion); });
