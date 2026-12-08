@@ -98,23 +98,87 @@ a { color: inherit; }
 .scene.is-dragging { cursor: grabbing; }
 .scene.is-hovering { cursor: pointer; }
 
+/* Info card that eases after the cursor when a painting is hovered */
 .cursor-label {
   position: fixed;
   left: 0;
   top: 0;
   z-index: 5;
-  padding: 4px 8px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 11px;
-  white-space: nowrap;
   pointer-events: none;
-  opacity: 0;
-  transform: translate3d(var(--x, -999px), var(--y, -999px), 0) translate(14px, 14px);
-  transition: opacity 150ms var(--ease);
+  transform: translate3d(var(--x, -999px), var(--y, -999px), 0);
 }
 
-.cursor-label.is-on { opacity: 1; }
+.cl-card {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 210px;
+  max-width: 280px;
+  padding: 8px 14px 8px 8px;
+  background: rgb(255 255 255 / 0.82);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid rgb(0 0 0 / 0.06);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 14px 36px -10px rgb(0 0 0 / 0.28);
+  /* Offset from the cursor; flips to the other side near the screen edges */
+  translate: calc(18px + var(--fx, 0) * (-100% - 36px)) calc(18px + var(--fy, 0) * (-100% - 36px));
+  opacity: 0;
+  scale: 0.92;
+  transform-origin: var(--ox, 0%) var(--oy, 0%);
+  transition: opacity 180ms var(--ease), scale 280ms var(--ease-out), translate 300ms var(--ease-out);
+}
+
+.cursor-label.is-on .cl-card { opacity: 1; scale: 1; }
+
+.cl-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 64px;
+  background: #f3f3f3;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.cl-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+.cl-body { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
+
+.cl-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--pink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-num::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+.cl-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-action { font-size: 10px; color: var(--dim); }
+.cl-arrow { display: inline-block; color: var(--pink); transition: translate 300ms var(--ease-out); }
+.cursor-label.is-on .cl-arrow { animation: nudge 1.4s var(--ease) infinite; }
+
+@keyframes nudge { 50% { translate: 2px -2px; } }
+
+/* The text slides in fresh each time you move to another painting */
+.cl-body.is-swap > * { animation: swap 320ms var(--ease-out) backwards; }
+.cl-body.is-swap > :nth-child(2) { animation-delay: 40ms; }
+.cl-body.is-swap > :nth-child(3) { animation-delay: 80ms; }
+
+@keyframes swap { from { opacity: 0; transform: translateY(6px); } }
 
 /* ---------- HUD ---------- */
 

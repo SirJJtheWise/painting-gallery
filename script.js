@@ -392,6 +392,24 @@
   let mx = 0, my = 0, hovered = -1, hoverFromList = -1;
   let drag = null;
   const label = $("cursor-label");
+  const labelBody = label.querySelector(".cl-body");
+  let cx = -999, cy = -999, lx = -999, ly = -999, shownInfo = -2;
+
+  // Fill the hover card for painting i (or hide it with -1)
+  function setInfo(i) {
+    if (i === shownInfo) return;
+    shownInfo = i;
+    label.classList.toggle("is-on", i >= 0);
+    if (i < 0) return;
+    const p = PAINTINGS[i];
+    $("cl-img").src = thumb(p);
+    $("cl-num").textContent = `${pad(i + 1)} / ${pad(N)}`;
+    $("cl-title").textContent = p.title;
+    $("cl-action").textContent = i === centre ? "Click to view full size" : "Click to bring forward";
+    labelBody.classList.remove("is-swap");
+    labelBody.offsetWidth; // restart the slide-in
+    labelBody.classList.add("is-swap");
+  }
 
   canvas.addEventListener("pointerdown", (e) => {
     drag = { x: e.clientX, y: e.clientY, lastX: e.clientX, moved: 0 };
@@ -402,8 +420,7 @@
     mx = (e.clientX / innerWidth) * 2 - 1;
     my = (e.clientY / innerHeight) * 2 - 1;
     ptr.set(mx, -my);
-    label.style.setProperty("--x", `${e.clientX}px`);
-    label.style.setProperty("--y", `${e.clientY}px`);
+    cx = e.clientX; cy = e.clientY;
     if (drag) {
       const dx = e.clientX - drag.lastX;
       drag.lastX = e.clientX;
@@ -457,6 +474,7 @@
     centre = wrap(i);
     loadFull(centre);
     updateHud();
+    shownInfo = -2; // refresh the hover card's hint
   }
 
   /* ---------- Render loop ---------- */
@@ -496,8 +514,18 @@
     hovered = drag && drag.moved > 5 ? -1 : coarse ? -1 : pick();
     const highlight = hoverFromList >= 0 ? hoverFromList : hovered;
     canvas.classList.toggle("is-hovering", hovered >= 0);
-    label.classList.toggle("is-on", hovered >= 0);
-    if (hovered >= 0) label.textContent = hovered === centre ? "View ↗" : PAINTINGS[hovered].title;
+    setInfo(hovered);
+    // The card eases after the cursor and flips side near the edges
+    if (lx < -900) { lx = cx; ly = cy; }
+    lx += (cx - lx) * ease(dt, 14);
+    ly += (cy - ly) * ease(dt, 14);
+    label.style.setProperty("--x", `${lx}px`);
+    label.style.setProperty("--y", `${ly}px`);
+    const fx = cx > innerWidth - 320 ? 1 : 0, fy = cy > innerHeight - 120 ? 1 : 0;
+    label.style.setProperty("--fx", fx);
+    label.style.setProperty("--fy", fy);
+    label.style.setProperty("--ox", fx ? "100%" : "0%");
+    label.style.setProperty("--oy", fy ? "100%" : "0%");
 
     const k = ease(dt, reducedMotion ? 60 : 4.5);
     cards.forEach((c) => {

@@ -25,7 +25,16 @@
 
   <!-- The 3D room -->
   <canvas class="scene" id="scene" aria-hidden="true"></canvas>
-  <div class="cursor-label" id="cursor-label" aria-hidden="true"></div>
+  <div class="cursor-label" id="cursor-label" aria-hidden="true">
+    <div class="cl-card">
+      <span class="cl-thumb"><img id="cl-img" alt=""></span>
+      <span class="cl-body">
+        <span class="cl-num" id="cl-num"></span>
+        <span class="cl-title" id="cl-title"></span>
+        <span class="cl-action"><span id="cl-action"></span> <span class="cl-arrow" aria-hidden="true">&#8599;</span></span>
+      </span>
+    </div>
+  </div>
 
   <header class="hud hud-top">
     <a class="brand" href="./" aria-label="Gallery, home">
