@@ -1,0 +1,39 @@
+name: 🎨 New painting
+description: Add a painting to the gallery. Take a photo of it on the wall and attach it here.
+title: "New painting"
+labels: ["painting"]
+body:
+  - type: input
+    id: title
+    attributes:
+      label: Title
+      placeholder: e.g. Sunset Flowers
+    validations:
+      required: true
+  - type: textarea
+    id: photo
+    attributes:
+      label: Photo
+      description: Tap here, then attach one photo of the painting (on the wall is fine, it gets cropped automatically).
+    validations:
+      required: true
+  - type: input
+    id: medium
+    attributes:
+      label: Medium
+      placeholder: e.g. Acrylic on canvas (optional)
+  - type: input
+    id: size
+    attributes:
+      label: Size
+      placeholder: e.g. 24 × 30 cm (optional)
+  - type: input
+    id: year
+    attributes:
+      label: Year
+      placeholder: e.g. 2026 (optional)
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      placeholder: A short line about it (optional)

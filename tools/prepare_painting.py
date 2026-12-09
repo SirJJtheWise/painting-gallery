@@ -69,6 +69,62 @@ def find_canvas(img):
     return order(cv2.boxPoints(cv2.minAreaRect(hull))) / s
 
 
+MAX_SIDE = 2000  # longest side of the published image
+
+
+def prepare(photo, slug, nudges=(), preview=None):
+    """Clean up one photo and write the web images. Returns (width, height)."""
+    img = cv2.imread(photo)  # also applies the phone's rotation flag
+    if img is None:
+        raise SystemExit(f"Could not read the image: {photo}")
+    H, W = img.shape[:2]
+    q = find_canvas(img)
+    area = cv2.contourArea(q.reshape(-1, 1, 2))
+
+    if area > 0.9 * W * H:
+        # The canvas fills the photo: it's already cropped, so keep it as it is
+        flat = img
+    else:
+        if preview:
+            vis = img.copy()
+            cv2.polylines(vis, [q.astype(np.int32)], True, (0, 0, 255), 6)
+            cv2.imwrite(preview, cv2.resize(vis, None, fx=0.35, fy=0.35))
+
+        # White balance from a band of wall just outside the canvas (band size follows the photo size)
+        mask = np.zeros((H, W), np.uint8)
+        cv2.fillConvexPoly(mask, q.astype(np.int32), 255)
+        k = max(40, int(max(H, W) * 0.06))
+        ring = cv2.dilate(mask, np.ones((k, k), np.uint8)) - cv2.dilate(mask, np.ones((k // 3, k // 3), np.uint8))
+        wall = np.median(img[ring > 0].reshape(-1, 3).astype(np.float64), axis=0)
+        gains = np.clip(1 + (wall.mean() / wall - 1) * WB_STRENGTH, 0.85, 1.18)
+
+        # Straighten: size from the average opposite side lengths
+        tl, tr, br, bl = q
+        w = int(round((np.linalg.norm(tr - tl) + np.linalg.norm(br - bl)) / 2))
+        h = int(round((np.linalg.norm(bl - tl) + np.linalg.norm(br - tr)) / 2))
+        dst = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
+        M = cv2.getPerspectiveTransform(q, dst)
+        if nudges:
+            moved = dst.copy()
+            for corner, dx, dy in nudges:
+                moved[["tl", "tr", "br", "bl"].index(corner)] += (float(dx), float(dy))
+            q = cv2.perspectiveTransform(moved[None], np.linalg.inv(M))[0].astype(np.float32)
+            M = cv2.getPerspectiveTransform(q, dst)
+        flat = cv2.warpPerspective(img, M, (w, h), flags=cv2.INTER_LANCZOS4)
+        dx, dy = int(w * INSET), int(h * INSET)
+        flat = np.clip(flat[dy:h - dy, dx:w - dx].astype(np.float64) * gains, 0, 255).astype(np.uint8)
+
+    out = os.path.join(ROOT, "images", "paintings")
+    os.makedirs(out, exist_ok=True)
+    rgb = Image.fromarray(cv2.cvtColor(flat, cv2.COLOR_BGR2RGB))
+    rgb.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+    rgb.save(os.path.join(out, f"{slug}.jpg"), quality=86, optimize=True, progressive=True)
+    thumb = rgb.copy()
+    thumb.thumbnail((720, 720), Image.LANCZOS)
+    thumb.save(os.path.join(out, f"{slug}-sm.jpg"), quality=80, optimize=True, progressive=True)
+    return rgb.width, rgb.height
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("photo")
@@ -76,47 +132,8 @@ def main():
     ap.add_argument("--nudge", nargs=3, action="append", default=[], metavar=("CORNER", "DX", "DY"))
     ap.add_argument("--preview", help="save the photo with the detected outline drawn on it")
     a = ap.parse_args()
-
-    img = cv2.imread(a.photo)
-    H, W = img.shape[:2]
-    q = find_canvas(img)
-
-    if a.preview:
-        vis = img.copy()
-        cv2.polylines(vis, [q.astype(np.int32)], True, (0, 0, 255), 6)
-        cv2.imwrite(a.preview, cv2.resize(vis, None, fx=0.35, fy=0.35))
-
-    # White balance from a band of wall just outside the canvas
-    mask = np.zeros((H, W), np.uint8)
-    cv2.fillConvexPoly(mask, q.astype(np.int32), 255)
-    ring = cv2.dilate(mask, np.ones((120, 120), np.uint8)) - cv2.dilate(mask, np.ones((40, 40), np.uint8))
-    wall = np.median(img[ring > 0].reshape(-1, 3).astype(np.float64), axis=0)
-    gains = np.clip(1 + (wall.mean() / wall - 1) * WB_STRENGTH, 0.85, 1.18)
-
-    # Straighten: size from the average opposite side lengths
-    tl, tr, br, bl = q
-    w = int(round((np.linalg.norm(tr - tl) + np.linalg.norm(br - bl)) / 2))
-    h = int(round((np.linalg.norm(bl - tl) + np.linalg.norm(br - tr)) / 2))
-    dst = np.array([[0, 0], [w, 0], [w, h], [0, h]], np.float32)
-    M = cv2.getPerspectiveTransform(q, dst)
-    if a.nudge:
-        moved = dst.copy()
-        for corner, dx, dy in a.nudge:
-            moved[["tl", "tr", "br", "bl"].index(corner)] += (float(dx), float(dy))
-        q = cv2.perspectiveTransform(moved[None], np.linalg.inv(M))[0].astype(np.float32)
-        M = cv2.getPerspectiveTransform(q, dst)
-    flat = cv2.warpPerspective(img, M, (w, h), flags=cv2.INTER_LANCZOS4)
-    dx, dy = int(w * INSET), int(h * INSET)
-    flat = np.clip(flat[dy:h - dy, dx:w - dx].astype(np.float64) * gains, 0, 255).astype(np.uint8)
-
-    out = os.path.join(ROOT, "images", "paintings")
-    os.makedirs(out, exist_ok=True)
-    rgb = Image.fromarray(cv2.cvtColor(flat, cv2.COLOR_BGR2RGB))
-    rgb.save(os.path.join(out, f"{a.slug}.jpg"), quality=86, optimize=True, progressive=True)
-    thumb = rgb.copy()
-    thumb.thumbnail((720, 720), Image.LANCZOS)
-    thumb.save(os.path.join(out, f"{a.slug}-sm.jpg"), quality=80, optimize=True, progressive=True)
-    print(json.dumps({"slug": a.slug, "w": rgb.width, "h": rgb.height, "wb": np.round(gains, 3).tolist()}))
+    w, h = prepare(a.photo, a.slug, a.nudge, a.preview)
+    print(json.dumps({"slug": a.slug, "w": w, "h": h}))
 
 
 if __name__ == "__main__":

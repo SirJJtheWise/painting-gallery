@@ -1,0 +1,72 @@
+# Adds a painting when the repo owner submits the "New painting" issue form.
+name: Add painting
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+
+concurrency:
+  group: add-painting
+  cancel-in-progress: false
+
+jobs:
+  add:
+    # Only the owner's "New painting" issues; anyone else's are ignored
+    if: contains(github.event.issue.labels.*.name, 'painting') && github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install image tools
+        run: pip install opencv-python-headless numpy pillow
+
+      - name: Crop, straighten and add the painting
+        id: add
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/add_from_issue.py
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add images/paintings paintings.js index.html
+          git commit -m "Add painting from issue #$NUMBER"
+          git push
+          # Pushes made by this job don't start a Pages build on their own, so ask for one
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true
+
+      - name: Reply and close
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          SLUG: ${{ steps.add.outputs.slug }}
+          N: ${{ steps.add.outputs.number }}
+        run: |
+          SITE="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/"
+          IMG="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/images/paintings/$SLUG-sm.jpg"
+          printf '✅ Added as painting **%s**. It will be on the site in about a minute:\n%s#%s\n\n![cropped](%s)\n\nIf the crop looks wrong, reply here and ask Claude to fix it.\n' "$N" "$SITE" "$N" "$IMG" > reply.md
+          gh issue comment "$NUMBER" --body-file reply.md
+          gh issue close "$NUMBER"
+
+      - name: Report a problem
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '⚠️ The painting could not be added. Check that the Title is filled in and one photo is attached in the Photo box, then try a new issue.\n\nDetails: %s\n' "$RUN" > reply.md
+          gh issue comment "$NUMBER" --body-file reply.md
