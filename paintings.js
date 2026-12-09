@@ -1,6 +1,8 @@
 // Your paintings, in the order they appear (the first one sits on top of the pile).
 // file: the full-size image, thumb: a smaller copy for the pile and lists,
 // w / h: the painting's proportions (pixel size is fine), title: shown on the site.
+// To add a photo of a painting on a wall: python tools/prepare_painting.py PHOTO SLUG
+// (it straightens and crops it and prints w/h), then add a line below.
 // Optional, shown on the painting's page when you add them:
 //   description: "A short line about it", medium: "Acrylic on canvas", size: "24 × 30 cm", year: "2026"
 const PAINTINGS = [
@@ -10,4 +12,5 @@ const PAINTINGS = [
   { file: "images/paintings/grapes.jpg", thumb: "images/paintings/grapes-sm.jpg", w: 941, h: 1139, title: "Grapes" },
   { file: "images/paintings/pink-dancer.jpg", thumb: "images/paintings/pink-dancer-sm.jpg", w: 988, h: 1268, title: "Pink Dancer" },
   { file: "images/paintings/two-frogs.jpg", thumb: "images/paintings/two-frogs-sm.jpg", w: 1215, h: 1218, title: "Two Frogs" },
+  { file: "images/paintings/skeleton-flower.jpg", thumb: "images/paintings/skeleton-flower-sm.jpg", w: 1375, h: 1384, title: "Skeleton with Flower" },
 ];

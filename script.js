@@ -527,6 +527,7 @@
 
   // Dragging a painting spins it; dragging empty space turns the whole ring
   canvas.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); // don't start selecting the page's text while dragging
     ptr.set((e.clientX / innerWidth) * 2 - 1, -((e.clientY / innerHeight) * 2 - 1));
     // On touch screens only the centre painting spins; swiping elsewhere turns the ring
     const hit = pick();

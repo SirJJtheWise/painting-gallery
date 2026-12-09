@@ -219,6 +219,8 @@ a { color: inherit; }
 
 /* ---------- HUD ---------- */
 
+.hud, .scene, .cursor-label { -webkit-user-select: none; user-select: none; }
+
 .hud { position: fixed; z-index: 10; text-shadow: 0 0 2px var(--paper), 0 0 8px var(--paper), 0 0 14px var(--paper); }
 
 .hud-top {
